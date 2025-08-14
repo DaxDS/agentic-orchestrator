@@ -1,0 +1,21 @@
+﻿# Python
+__pycache__/
+*.pyc
+
+# Virtual envs
+.venv/
+.venv*/
+
+# Local env & caches
+.env
+.env.local
+.memory.json
+.wiki_cache.json
+
+# OS/editor clutter
+.DS_Store
+Thumbs.db
+
+# Optional: ignore generated example outputs
+# examples/*.txt
+# examples/*.json

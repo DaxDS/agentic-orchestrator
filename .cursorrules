@@ -1,0 +1,6 @@
+# Cursor rules for this repo
+- Keep roles clear: Planner → Orchestrator → Agents → Tools → Memory.
+- Register new agents in `Orchestrator.registry` with a clear `match` prefix.
+- Prefer small, typed, documented functions.
+- Tests live in tests/; keep `pytest -q` green.
+- Never hardcode secrets; use `.env
