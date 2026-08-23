@@ -1,39 +1,66 @@
+import json
 import os
-from typing import Any
-from fastapi import FastAPI, HTTPException
-from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel, Field
-from anthropic import Anthropic
+from http.server import BaseHTTPRequestHandler
 
-app = FastAPI(title="Agentic Orchestrator API", version="0.4.0")
-app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
+try:
+    import anthropic
+except Exception:
+    anthropic = None
 
-class RunRequest(BaseModel):
-    goal: str = Field(..., min_length=1, max_length=12000)
-    model: str = "claude-sonnet-5"
-    workflow: str = "general"
+DEFAULT_MODEL = "claude-sonnet-4-20250514"
+ALLOWED_MODELS = {
+    "claude-sonnet-4-20250514",
+    "claude-3-7-sonnet-20250219",
+    "claude-3-5-haiku-20241022",
+}
 
-@app.get("/")
-def health() -> dict[str, str]:
-    return {"status": "ok", "service": "agentic-orchestrator"}
+class handler(BaseHTTPRequestHandler):
+    def _send(self, status, payload):
+        body = json.dumps(payload).encode()
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.send_header("Access-Control-Allow-Headers", "Content-Type")
+        self.send_header("Access-Control-Allow-Methods", "POST, OPTIONS")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
 
-@app.post("/api/run")
-def run_workflow(request: RunRequest) -> dict[str, Any]:
-    goal = request.goal.strip()
-    api_key = os.getenv("ANTHROPIC_API_KEY")
-    if not api_key:
-        raise HTTPException(status_code=503, detail="Anthropic provider is not configured")
-    try:
-        client = Anthropic(api_key=api_key)
-        response = client.messages.create(
-            model=request.model,
-            max_tokens=1200,
-            system="Answer the user's goal accurately and safely. Internally plan, analyze, review, and respond. Do not execute code or take external actions. Return only the final answer as plain text.",
-            messages=[{"role": "user", "content": goal}],
-        )
-        result = "".join(block.text for block in response.content if getattr(block, "type", None) == "text")
-        if not result:
-            result = "No answer was returned."
-    except Exception as exc:
-        raise HTTPException(status_code=502, detail="Anthropic request failed") from exc
-    return {"status": "live", "model": request.model, "goal": goal, "steps": [{"name": n, "status": "complete"} for n in ["Plan", "Analyze", "Review", "Respond"]], "result": result}
+    def do_OPTIONS(self):
+        self._send(204, {})
+
+    def do_POST(self):
+        if self.path not in ("/api/run", "/run", "/"):
+            self._send(404, {"error": "Route not found", "path": self.path})
+            return
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+            data = json.loads(self.rfile.read(length) or b"{}")
+            prompt = str(data.get("prompt", "")).strip()
+            model = data.get("model") or DEFAULT_MODEL
+            if not prompt:
+                self._send(400, {"error": "Prompt is required"})
+                return
+            if model not in ALLOWED_MODELS:
+                model = DEFAULT_MODEL
+            if not os.environ.get("ANTHROPIC_API_KEY"):
+                self._send(500, {"error": "ANTHROPIC_API_KEY is not configured in Vercel"})
+                return
+            if anthropic is None:
+                self._send(500, {"error": "Anthropic SDK is not installed"})
+                return
+            client = anthropic.Anthropic(api_key=os.environ["ANTHROPIC_API_KEY"])
+            message = client.messages.create(
+                model=model,
+                max_tokens=1200,
+                messages=[{"role": "user", "content": prompt}],
+            )
+            result = "\n".join(block.text for block in message.content if hasattr(block, "text"))
+            self._send(200, {"result": result, "model": model})
+        except json.JSONDecodeError:
+            self._send(400, {"error": "Request body must be valid JSON"})
+        except Exception as exc:
+            self._send(500, {"error": str(exc)})
+
+    def do_GET(self):
+        self._send(405, {"error": "Use POST /api/run"})
