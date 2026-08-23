@@ -5,7 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 from openai import OpenAI
 
-app = FastAPI(title="Agentic Orchestrator API", version="0.3.0")
+app = FastAPI(title="Agentic Orchestrator API", version="0.3.2")
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
 
 class RunRequest(BaseModel):
@@ -27,10 +27,10 @@ def run_workflow(request: RunRequest) -> dict[str, Any]:
         client = OpenAI(api_key=api_key)
         response = client.responses.create(
             model=request.model,
-            instructions=("Answer the user's goal accurately and safely. Internally plan, analyze, review, and respond. "
-                          "Do not execute code or take external actions. Return only the final answer."),
+            instructions="Answer the user's goal accurately and safely. Plan, analyze, review, and respond internally. Do not execute code or take external actions. Return only the final answer as plain text.",
             input=goal,
         )
+        result = str(response.output_text or "No answer was returned.")
     except Exception as exc:
         raise HTTPException(status_code=502, detail="Model request failed") from exc
-    return {"status": "live", "model": request.model, "goal": goal, "steps": [{"name": n, "status": "complete"} for n in ["Plan", "Analyze", "Review", "Respond"]], "result": response.output_text}
+    return {"status": "live", "model": request.model, "goal": goal, "steps": [{"name": n, "status": "complete"} for n in ["Plan", "Analyze", "Review", "Respond"]], "result": result}
