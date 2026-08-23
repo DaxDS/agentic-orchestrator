@@ -7,12 +7,8 @@ try:
 except Exception:
     anthropic = None
 
-DEFAULT_MODEL = "claude-sonnet-4-20250514"
-ALLOWED_MODELS = {
-    "claude-sonnet-4-20250514",
-    "claude-3-7-sonnet-20250219",
-    "claude-3-5-haiku-20241022",
-}
+DEFAULT_MODEL = "claude-sonnet-4-6"
+ALLOWED_MODELS = {"claude-sonnet-4-6"}
 
 class handler(BaseHTTPRequestHandler):
     def _send(self, status, payload):
@@ -37,12 +33,10 @@ class handler(BaseHTTPRequestHandler):
             length = int(self.headers.get("Content-Length", "0"))
             data = json.loads(self.rfile.read(length) or b"{}")
             prompt = str(data.get("prompt", "")).strip()
-            model = data.get("model") or DEFAULT_MODEL
+            model = DEFAULT_MODEL
             if not prompt:
                 self._send(400, {"error": "Prompt is required"})
                 return
-            if model not in ALLOWED_MODELS:
-                model = DEFAULT_MODEL
             if not os.environ.get("ANTHROPIC_API_KEY"):
                 self._send(500, {"error": "ANTHROPIC_API_KEY is not configured in Vercel"})
                 return
